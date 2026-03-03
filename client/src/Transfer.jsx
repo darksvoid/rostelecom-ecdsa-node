@@ -1,7 +1,10 @@
 import { useState } from "react";
 import server from "./server";
+import { keccak256 } from "ethereum-cryptography/keccak.js"
+import * as secp from "ethereum-cryptography/secp256k1";
+import { utf8ToBytes } from "ethereum-cryptography/utils";
 
-function Transfer({ address, setBalance }) {
+function Transfer({ address, setBalance, privateKey }) {
   const [sendAmount, setSendAmount] = useState("");
   const [recipient, setRecipient] = useState("");
 
@@ -11,16 +14,27 @@ function Transfer({ address, setBalance }) {
     evt.preventDefault();
 
     try {
-      const {
-        data: { balance },
-      } = await server.post(`send`, {
+      const transactionData = {
         sender: address,
         amount: parseInt(sendAmount),
-        recipient,
+        recipient: recipient,
+      };
+      
+      const messageString = JSON.stringify(transactionData);
+      const messageHash = keccak256(utf8ToBytes(messageString));
+      
+      const signature = secp.secp256k1.sign(messageHash, privateKey);
+      
+      const response = await server.post(`send`, {
+        ...transactionData,
+        hexSign: signature.toCompactHex(),
       });
-      setBalance(balance);
+
+      setBalance(response.data.balance);
     } catch (ex) {
-      alert(ex.response.data.message);
+      console.error(ex);
+      const message = ex.response?.data?.message || "An error occurred";
+      alert(message);
     }
   }
 
